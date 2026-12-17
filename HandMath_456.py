@@ -23,30 +23,25 @@ detector = vision.HandLandmarker.create_from_options(options)
 # Parmak uçları ve el eklem bağlantıları
 parmak_uclari = [4, 8, 12, 16, 20]
 baglantilar = [
-    (0, 1), (1, 2), (2, 3), (3, 4),       # Başparmak
-    (0, 5), (5, 6), (6, 7), (7, 8),       # İşaret
-    (5, 9), (9, 10), (10, 11), (11, 12),  # Orta
-    (9, 13), (13, 14), (14, 15), (15, 16),# Yüzük
+    (0, 1), (1, 2), (2, 3), (3, 4),        # Başparmak
+    (0, 5), (5, 6), (6, 7), (7, 8),        # İşaret
+    (5, 9), (9, 10), (10, 11), (11, 12),   # Orta
+    (9, 13), (13, 14), (14, 15), (15, 16), # Yüzük
     (13, 17), (17, 18), (18, 19), (19, 20),# Serçe
-    (0, 17)                               # Avuç içi tabanı
+    (0, 17)                                # Avuç içi tabanı
 ]
 
 def mesafe_kare(p1, p2):
     return (p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2
 
-def parmak_say(el_noktalari, el_tipi):
+def parmak_say(el_noktalari):
     acik_parmaklar = 0
 
-    # 1. Başparmak kontrolü:
-    # Başparmak ucu (4), serçe parmak köküne (17) olan uzaklığı,
-    # başparmak orta boğumunun (3) serçe köküne (17) olan uzaklığından fazlaysa açıktır.
-    # Bu yöntem avuç içi/dışı ve sağ/sol el farkında çok daha kararlı çalışır.
+    # Başparmak: serçe köküne (17) uzaklık kıyaslaması
     if mesafe_kare(el_noktalari[4], el_noktalari[17]) > mesafe_kare(el_noktalari[3], el_noktalari[17]) * 1.15:
         acik_parmaklar += 1
 
-    # 2. Diğer 4 parmak kontrolü:
-    # Parmak ucu (8, 12, 16, 20) bileğe (0) olan uzaklığı,
-    # bir alt boğumun (6, 10, 14, 18) bileğe olan uzaklığından fazlaysa açıktır.
+    # Diğer 4 parmak: bileğe (0) uzaklık kıyaslaması
     for uc in parmak_uclari[1:]:
         alt_bogum = uc - 2
         if mesafe_kare(el_noktalari[uc], el_noktalari[0]) > mesafe_kare(el_noktalari[alt_bogum], el_noktalari[0]):
@@ -77,7 +72,6 @@ while True:
     # Ayna görüntüsü
     kare = cv2.flip(kare, 1)
     yukseklik, genislik, _ = kare.shape
-
     # OpenCV BGR -> RGB -> MediaPipe Image
     rgb_kare = cv2.cvtColor(kare, cv2.COLOR_BGR2RGB)
     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_kare)
@@ -99,7 +93,7 @@ while True:
             el_tipi = el_bilgisi[0].category_name
 
             el_ciz(kare, el_noktalari)
-            sayi = parmak_say(el_noktalari, el_tipi)
+            sayi = parmak_say(el_noktalari)
 
             merkez_x = int(el_noktalari[9].x * genislik)
             merkez_y = int(el_noktalari[9].y * yukseklik)
@@ -116,16 +110,24 @@ while True:
 
     if sol_el_merkez and sag_el_merkez:
         cv2.line(kare, sol_el_merkez, sag_el_merkez, (0, 255, 255), 3)
-        mesafe = math.hypot(sag_el_merkez[0] - sol_el_merkez[0], sag_el_merkez[1] - sol_el_merkez[1])
 
-        if mesafe < 250:
+        dx = abs(sag_el_merkez[0] - sol_el_merkez[0])
+        dy = abs(sag_el_merkez[1] - sol_el_merkez[1])
+        mesafe = math.hypot(dx, dy)
+
+        # Eller alt alta duruyorsa (dikey fark yatay farktan büyükse) çarpma yap
+        if dy > dx:
+            sonuc = sol_el_sayi * sag_el_sayi
+            islem_metni = f"CARPMA: {sol_el_sayi} x {sag_el_sayi} = {sonuc}"
+            renk = (255, 255, 0) # Cyan
+        elif mesafe < 250:
             sonuc = sol_el_sayi + sag_el_sayi
             islem_metni = f"TOPLAMA: {sol_el_sayi} + {sag_el_sayi} = {sonuc}"
-            renk = (0, 255, 0)
+            renk = (0, 255, 0)     # Yeşil
         else:
             sonuc = abs(sol_el_sayi - sag_el_sayi)
             islem_metni = f"CIKARMA: |{sol_el_sayi} - {sag_el_sayi}| = {sonuc}"
-            renk = (0, 0, 255)
+            renk = (0, 0, 255)     # Kırmızı
 
         cv2.putText(kare, islem_metni, (50, yukseklik - 40), cv2.FONT_HERSHEY_SIMPLEX, 1.2, renk, 3)
 
